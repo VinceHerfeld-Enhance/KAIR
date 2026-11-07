@@ -402,6 +402,9 @@ def define_G(opt):
             # Rebuttal ablations (E1 / E4); defaults leave the flagship unchanged.
             fusion_strategy=opt_net.get("fusion_strategy", "direct"),
             trajectory_override=opt_net.get("trajectory_override", None),
+            # Rebuttal: trajectory head + its z see only a K-keyframe encoder pass per
+            # bracket pair (splat keeps the full window). 0 = full window (default).
+            trajectory_context_frames=opt_net.get("trajectory_context_frames", 0),
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
