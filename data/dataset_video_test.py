@@ -107,6 +107,8 @@ class VideoRecurrentTestDataset(data.Dataset):
     def __init__(self, opt):
         super(VideoRecurrentTestDataset, self).__init__()
         self.opt = opt
+        self.codec_meta = bool(opt.get("codec_meta", False))
+        self.lq_names, self.lq_dirs = {}, {}
         self.cache_data = opt["cache_data"]
         self.gt_root, self.lq_root = opt["dataroot_gt"], opt["dataroot_lq"]
         self.test_list_dir = opt.get("test_list_dir", None)
@@ -125,8 +127,9 @@ class VideoRecurrentTestDataset(data.Dataset):
         for subfolder_lq, subfolder_gt in zip(subfolders_lq, subfolders_gt):
             # get frame list for lq and gt
             subfolder_name = osp.basename(subfolder_lq)
-            img_paths_lq = sorted(list(utils_video.scandir(subfolder_lq, full_path=True)))
-            img_paths_gt = sorted(list(utils_video.scandir(subfolder_gt, full_path=True)))
+            # images only: degraded clip folders also hold meta.json (codec-aware-ddm degrade_dataset --encoder av)
+            img_paths_lq = sorted(list(utils_video.scandir(subfolder_lq, suffix=(".png", ".jpg", ".jpeg", ".bmp", ".PNG", ".JPG"), full_path=True)))
+            img_paths_gt = sorted(list(utils_video.scandir(subfolder_gt, suffix=(".png", ".jpg", ".jpeg", ".bmp", ".PNG", ".JPG"), full_path=True)))
 
             # Trim LQ and GT to only the frames that will be used
             if self.test_list_dir is not None:
@@ -141,6 +144,8 @@ class VideoRecurrentTestDataset(data.Dataset):
                     f"Different number of images in lq ({max_idx})" f" and gt folders ({len(img_paths_gt)})"
                 )
 
+            self.lq_names[subfolder_name] = [osp.basename(q) for q in img_paths_lq]
+            self.lq_dirs[subfolder_name] = subfolder_lq
             self.data_info["lq_path"].extend(img_paths_lq)
             self.data_info["gt_path"].extend(img_paths_gt)
             self.data_info["folder"].extend([subfolder_name] * max_idx)
@@ -193,12 +198,18 @@ class VideoRecurrentTestDataset(data.Dataset):
                 imgs_lq = utils_video.read_img_seq(self.imgs_lq[folder])
                 imgs_gt = utils_video.read_img_seq(self.imgs_gt[folder])
 
-        return {
+        out = {
             "L": imgs_lq,
             "H": imgs_gt,
             "folder": folder,
             "lq_path": self.imgs_lq[folder],
         }
+        if self.codec_meta:  # codec-aware STVSRNet: [T, 13] per LR frame (zeros, available 0, where unknown)
+            from vsr.utils.codec_meta import frames_meta, load_clip_meta
+
+            out["codec_meta"] = torch.from_numpy(
+                frames_meta(load_clip_meta(self.lq_dirs[folder]), self.lq_names[folder]))
+        return out
 
     def __len__(self):
         return len(self.folders)
@@ -255,7 +266,7 @@ class SingleVideoRecurrentTestDataset(data.Dataset):
         for subfolder_lq in subfolders_lq:
             # get frame list for lq and gt
             subfolder_name = osp.basename(subfolder_lq)
-            img_paths_lq = sorted(list(utils_video.scandir(subfolder_lq, full_path=True)))
+            img_paths_lq = sorted(list(utils_video.scandir(subfolder_lq, suffix=(".png", ".jpg", ".jpeg", ".bmp", ".PNG", ".JPG"), full_path=True)))
 
             max_idx = len(img_paths_lq)
 

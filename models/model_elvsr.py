@@ -960,6 +960,14 @@ class ModelELVSR(ModelPlain):
         n = self.L.size(1)  # input frames
         tsf = self.tsf
         self.netG.eval()
+        # Codec-aware STVSRNet: the per-frame metadata rides along as constant extra channels of L, so every temporal
+        # pad / flip / chunk and spatial patch below applies to it exactly as to the frames; _net_eval splits it off.
+        self._meta_ch = 0
+        L_orig = self.L
+        if getattr(self, "codec_meta", None) is not None:
+            m = self.codec_meta.to(self.L.dtype)
+            self._meta_ch = m.shape[-1]
+            self.L = torch.cat([self.L, m[..., None, None].expand(-1, -1, -1, *self.L.shape[-2:])], dim=2)
 
         pad_seq = self.opt_train.get("pad_seq", False)
         # flip_seq is incompatible with tsf > 1 (junction creates artifacts)
@@ -991,7 +999,16 @@ class ModelELVSR(ModelPlain):
             n_out = self.E.size(1)
             self.E = self.E[:, n_out // 2, :, :, :]
 
+        self.L = L_orig
+        self._meta_ch = 0
         self.netG.train()
+
+    def _net_eval(self, net, x):
+        """net(x) for evaluation; with codec metadata attached as channels (see test) -> net(frames, codec_meta)."""
+        k = getattr(self, "_meta_ch", 0)
+        if not k:
+            return net(x)
+        return net(x[:, :, :-k], codec_meta=x[:, :, -k:, 0, 0])
 
     def _test_video(self, lq):
         """test the video as a whole or as clips (divided temporally)."""
@@ -1006,6 +1023,7 @@ class ModelELVSR(ModelPlain):
             not_overlap_border = False
             b, d, c, h, w = lq.size()
             c = c - 1 if self.opt["netG"].get("nonblind_denoising", False) else c
+            c = c - getattr(self, "_meta_ch", 0)
             stride = num_frame_testing - num_frame_overlapping
             d_idx_list = list(range(0, d - num_frame_testing, stride)) + [max(0, d - num_frame_testing)]
 
@@ -1062,6 +1080,7 @@ class ModelELVSR(ModelPlain):
             # test patch by patch
             b, d, c, h, w = lq.size()
             c = c - 1 if self.opt["netG"].get("nonblind_denoising", False) else c
+            c = c - getattr(self, "_meta_ch", 0)
             d_out = self._n_out(d)
             stride = size_patch_testing - overlap_size
             h_idx_list = list(range(0, h - size_patch_testing, stride)) + [max(0, h - size_patch_testing)]
@@ -1074,10 +1093,10 @@ class ModelELVSR(ModelPlain):
                     in_patch = lq[..., h_idx : h_idx + size_patch_testing, w_idx : w_idx + size_patch_testing]
                     if hasattr(self, "netE"):
                         with self._autocast_context():
-                            out_patch = self.netE(in_patch).detach().cpu()
+                            out_patch = self._net_eval(self.netE, in_patch).detach().cpu()
                     else:
                         with self._autocast_context():
-                            out_patch = self.netG(in_patch).detach().cpu()
+                            out_patch = self._net_eval(self.netG, in_patch).detach().cpu()
 
                     out_patch_mask = torch.ones_like(out_patch)
 
@@ -1117,10 +1136,10 @@ class ModelELVSR(ModelPlain):
 
             if hasattr(self, "netE"):
                 with self._autocast_context():
-                    output = self.netE(lq).detach().cpu()
+                    output = self._net_eval(self.netE, lq).detach().cpu()
             else:
                 with self._autocast_context():
-                    output = self.netG(lq).detach().cpu()
+                    output = self._net_eval(self.netG, lq).detach().cpu()
 
             output = output[:, :, :, : h_old * sf, : w_old * sf]
 

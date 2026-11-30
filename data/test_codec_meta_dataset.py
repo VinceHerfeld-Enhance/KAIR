@@ -69,6 +69,22 @@ def main():
                         assert float(cm.abs().sum()) == 0.0
             assert seen_rev == reverse
             print(f"tsf {tsf} reverse {reverse}: ok")
+        # validation dataset: meta.json in the clip folder is NOT a frame; rows follow the frames
+        from data.dataset_video_test import VideoRecurrentTestDataset
+
+        for cache in (False, True):
+            vt = VideoRecurrentTestDataset(dict(dataroot_gt=str(root / "gt"), dataroot_lq=str(root / "lq"),
+                                                cache_data=cache, io_backend=dict(type="disk"), num_frame=-1,
+                                                codec_meta=True))
+            for i in range(len(vt)):
+                r = vt[i]
+                assert r["L"].shape[0] == T and r["codec_meta"].shape == (T, 13), (r["L"].shape, r["codec_meta"].shape)
+                if r["folder"] == "000":
+                    np.testing.assert_allclose(r["codec_meta"][:, :12].numpy(), ref, rtol=1e-6)
+                    assert (r["codec_meta"][:, -1] == 1).all()
+                else:
+                    assert float(r["codec_meta"].abs().sum()) == 0.0
+        print("validation dataset: ok")
     print("CODEC_META_DATASET_OK")
 
 
