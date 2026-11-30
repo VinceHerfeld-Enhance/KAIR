@@ -108,6 +108,8 @@ class ModelELVSR(ModelPlain):
             self.gt_indices = data["gt_indices"].to(self.device, non_blocking=True)  # (B, K)
         else:
             self.gt_indices = None
+        # codec-aware STVSRNet: per-LR-frame compression metadata (dataset option codec_meta)
+        self.codec_meta = data["codec_meta"].to(self.device, non_blocking=True) if "codec_meta" in data else None
         # Store full GT sequence for flow supervision (before any sparse indexing).
         # When the training loop pre-subsets GT, H already contains only the
         # needed frames and H_full_indices maps positions back to the original
@@ -189,6 +191,8 @@ class ModelELVSR(ModelPlain):
             kwargs["interp_steps"] = self.interp_steps
         if teacher is not None:
             kwargs["teacher_flows"] = teacher
+        if getattr(self, "codec_meta", None) is not None:
+            kwargs["codec_meta"] = self.codec_meta
         # Arbitrary-scale training passes the ABSOLUTE output resolution rather than
         # a ratio, so the prediction lands on the GT crop exactly (BF-STVSR's
         # ``scale=[[HH],[WW]]`` convention). None => the net uses its own self.sf.

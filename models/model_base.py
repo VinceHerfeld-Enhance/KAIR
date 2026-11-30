@@ -277,6 +277,22 @@ class ModelBase:
     # ----------------------------------------
     def load_network(self, load_path, network, strict=True, param_key="params"):
         network = self.get_bare_model(network)
+        if isinstance(strict, str) and strict.startswith("allow_missing:"):
+            # BY-NAME load that tolerates only NEW modules: missing keys must start with one of the listed prefixes
+            # (e.g. "allow_missing:encoder.degradation." for the codec-aware STVSRNet from a plain checkpoint); any
+            # other missing or unexpected key is an error. (strict=False below matches tensors by POSITION, which
+            # silently shifts every weight after an inserted module.)
+            prefixes = tuple(p for p in strict[len("allow_missing:"):].split(",") if p)
+            state_dict = torch.load(load_path, map_location="cpu")
+            if param_key in state_dict.keys():
+                state_dict = state_dict[param_key]
+            missing, unexpected = network.load_state_dict(state_dict, strict=False)
+            bad = [k for k in missing if not k.startswith(prefixes)]
+            if unexpected or bad:
+                raise RuntimeError(f"load_network({load_path}): unexpected keys {unexpected}, missing keys outside "
+                                   f"{prefixes}: {bad}")
+            print(f"Loaded {load_path} by name; {len(missing)} new parameters keep their initialisation ({prefixes})")
+            return
         if strict:
             state_dict = torch.load(load_path)
             if param_key in state_dict.keys():

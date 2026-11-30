@@ -206,6 +206,13 @@ class VideoRecurrentTrainDataset(data.Dataset):
         # temporal augmentation configs
         self.interval_list = opt.get("interval_list", [1])
         self.random_reverse = opt.get("random_reverse", False)
+        # Codec-aware STVSRNet: return each LR input frame's compression metadata (result["codec_meta"],
+        # [n_lq, 13], vsr.utils.codec_meta) read from <dataroot_lq>/<clip>/meta.json (codec-aware-ddm
+        # degrade_dataset --encoder av). Clips without the file get zeros with the availability flag 0.
+        self.codec_meta = bool(opt.get("codec_meta", False))
+        self._clip_meta = {}
+        if self.codec_meta and self.is_lmdb:
+            raise ValueError("codec_meta reads <dataroot_lq>/<clip>/meta.json: disk io_backend only")
         interval_str = ",".join(str(x) for x in self.interval_list)
         print(f"Temporal augmentation interval list: [{interval_str}]; " f"random reverse is {self.random_reverse}.")
 
@@ -287,6 +294,13 @@ class VideoRecurrentTrainDataset(data.Dataset):
                 lq_indices = set(range(0, len(neighbor_list), self.tsf))
             else:
                 lq_indices = set(range(len(neighbor_list)))
+
+        # names of the LR frames loaded below, in the order they are appended to img_lqs
+        lq_names = [
+            f"{self.filename_prefix_lq}{neighbor + self.lq_frame_offset:{self.filename_tmpl_lq}}.{self.filename_ext}"
+            for t, neighbor in enumerate(neighbor_list)
+            if t in lq_indices
+        ]
 
         img_lqs = []
         img_gts = []
@@ -486,6 +500,12 @@ class VideoRecurrentTrainDataset(data.Dataset):
             result["lq_patch"] = torch.tensor(lq_patch, dtype=torch.long)
         else:
             result["L"] = torch.stack(img_results[:n_lq], dim=0)
+            if self.codec_meta:
+                from vsr.utils.codec_meta import frames_meta, load_clip_meta
+
+                if clip_name not in self._clip_meta:
+                    self._clip_meta[clip_name] = load_clip_meta(self.lq_root / clip_name)
+                result["codec_meta"] = torch.from_numpy(frames_meta(self._clip_meta[clip_name], lq_names))
         if self.per_sample_interp:
             # Per-sample sub-step indices, shape [n_gaps, n_interp_samples].
             # The model turns these into per-sample tau; H is already 1:1 with the
