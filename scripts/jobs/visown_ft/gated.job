@@ -1,0 +1,33 @@
+#!/bin/bash
+# Full fine-tune, chained after the smoke job (oarsub -a <smoke id>). Starts only if the smoke shows: the converted
+# init loaded with no key differences, >= 9 finite training log lines, the 200_G.pth checkpoint, a validation average
+# at iter 200 within 0.5 dB of cr_pairin_500k's 27.78 dB (same val set), and no traceback. Otherwise exits 1.
+# Usage: gated.job <smoke job id> <full option json>
+set -u
+SMOKE=$1
+OPT=$2
+J=/home/vherfeld/storage/vherfeld/jobs/visown_ft
+OUT=$J/smoke.$SMOKE.out
+ERR=$J/smoke.$SMOKE.err
+T=/home/vherfeld/storage/vherfeld/KAIR_experiments_smoke/stvsr_pairin_visown_ft_smoke
+LOG=$T/train.log
+CK=$T/models/200_G.pth
+REF=27.78
+fail() { echo "GATE FAILED: $1"; exit 1; }
+[ -f "$OUT" ] || fail "no smoke log $OUT"
+[ -f "$LOG" ] || fail "no smoke train.log $LOG"
+grep -q "Traceback" "$OUT" "$ERR" && fail "traceback in smoke log"
+grep -q "Loading model for G \[/home/vherfeld/storage/vherfeld/checkpoints/visown_ft_init/cr_pairin_500k_visown_init_G.pth\]" "$OUT" || fail "converted init not loaded"
+grep -q "Current net - loaded net" "$OUT" && fail "key differences printed at load"
+nl=$(grep -c "iter: *[0-9]*, lr:" "$LOG")
+[ "$nl" -ge 9 ] || fail "expected >= 9 training log lines, found $nl"
+grep "iter: *[0-9]*, lr:" "$LOG" | grep -qiw "nan\|inf" && fail "non-finite loss in smoke train.log"
+[ -f "$CK" ] || fail "no smoke checkpoint $CK"
+line=$(grep "iter: *200 .*Average PSNR" "$LOG" | tail -1)
+[ -n "$line" ] || fail "no validation average at iter 200"
+p=$(echo "$line" | sed -E 's/.*Average PSNR: ([0-9.]+) dB.*/\1/')
+awk -v p="$p" -v r="$REF" 'BEGIN { d = p - r; if (d < 0) d = -d; exit !(d <= 0.5) }' || fail "smoke val PSNR $p dB not within 0.5 dB of $REF"
+grep "iter: *[0-9]*, lr:" "$LOG" | head -2
+echo "$line"
+echo "GATE PASSED (smoke val $p dB vs cr_pairin_500k $REF dB)"
+exec $J/train.job "$OPT"

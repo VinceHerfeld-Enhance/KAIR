@@ -1,0 +1,11 @@
+#!/bin/bash
+# Name-based conversion of cr_pairin_500k 500000_G.pth to the own-z-dictionary network + step-0 equivalence check.
+# Writes $MARKER (path + md5 of the converted checkpoint) only if every check passes.
+set -u
+source /home/vherfeld/storage/vherfeld/jobs/visown_ft/env.sh
+exec python3 scripts/stvsr/convert_visown_init.py \
+  --old-opt /home/vherfeld/storage/vherfeld/KAIR_experiments/cr_pairin_500k/options/cr_pairin_500k_261127_115714.json \
+  --new-opt $KW/options/stvsr/stvsr_pairin_visown_ft.json \
+  --ckpt /home/vherfeld/storage/vherfeld/KAIR_experiments/cr_pairin_500k/models/500000_G.pth \
+  --out $INIT --marker $MARKER \
+  --val-root /home/vherfeld/storage/vherfeld/datasets/Adobe240/Adobe240_val --clip IMG_0012 --n-lr 6 --crop 64

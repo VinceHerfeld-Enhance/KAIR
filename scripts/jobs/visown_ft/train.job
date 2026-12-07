@@ -1,0 +1,13 @@
+#!/bin/bash
+# One training run of the visown fine-tune (smoke or full). Refuses to start unless the conversion job passed and the
+# converted checkpoint still has the md5 it recorded. KAIR resumes from the task's own latest checkpoint if any.
+# Usage: train.job <option json>
+set -u
+OPT=$1
+source /home/vherfeld/storage/vherfeld/jobs/visown_ft/env.sh
+[ -f "$MARKER" ] || { echo "no conversion marker $MARKER: conversion did not pass; not training"; exit 1; }
+read -r mpath mmd5 < "$MARKER"
+[ "$mpath" = "$INIT" ] || { echo "marker path $mpath != $INIT"; exit 1; }
+[ "$(md5sum < "$INIT" | cut -d' ' -f1)" = "$mmd5" ] || { echo "md5 of $INIT changed since conversion"; exit 1; }
+echo "converted init OK: $INIT md5 $mmd5"
+exec python3 main_train_elvsr.py --opt $OPT
