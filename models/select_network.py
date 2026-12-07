@@ -402,6 +402,12 @@ def define_G(opt):
             # Rebuttal ablations (E1 / E4); defaults leave the flagship unchanged.
             fusion_strategy=opt_net.get("fusion_strategy", "direct"),
             trajectory_override=opt_net.get("trajectory_override", None),
+            **({"keyframe_partner_gate": opt_net["keyframe_partner_gate"]}
+               if "keyframe_partner_gate" in opt_net else {}),
+            **({"bspline_pair_input": opt_net["bspline_pair_input"]}
+               if "bspline_pair_input" in opt_net else {}),
+            **({"bspline_signed_time": opt_net["bspline_signed_time"]}
+               if "bspline_signed_time" in opt_net else {}),
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
