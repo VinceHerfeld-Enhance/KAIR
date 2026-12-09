@@ -1,0 +1,36 @@
+#!/bin/bash
+# Full fine-tune (relaunch, user decision 2026-12-09). Gate on the existing smoke 3193574, stopping ONLY on a broken
+# run: traceback, converted init not loaded / key differences, non-finite training loss, missing 200_G.pth, missing
+# val line, or smoke val PSNR below 17.78 dB (~10 dB under cr_pairin_500k's 27.78). No closeness test: a drop after
+# replacing the visibility head is expected. Also prints the step-0 diagnostic (job 3194793) for the record.
+# Usage: gated_v2.job <full option json>
+set -u
+OPT=$1
+J=/home/vherfeld/storage/vherfeld/jobs/visown_ft
+SMOKE=3193574
+OUT=$J/smoke.$SMOKE.out
+ERR=$J/smoke.$SMOKE.err
+T=/home/vherfeld/storage/vherfeld/KAIR_experiments_smoke/stvsr_pairin_visown_ft_smoke
+LOG=$T/train.log
+CK=$T/models/200_G.pth
+MIN=17.78
+fail() { echo "GATE FAILED: $1"; exit 1; }
+[ -f "$OUT" ] || fail "no smoke log $OUT"
+[ -f "$LOG" ] || fail "no smoke train.log $LOG"
+grep -q "Traceback" "$OUT" "$ERR" && fail "traceback in smoke log"
+grep -q "Loading model for G \[/home/vherfeld/storage/vherfeld/checkpoints/visown_ft_init/cr_pairin_500k_visown_init_G.pth\]" "$OUT" || fail "converted init not loaded"
+grep -q "Current net - loaded net" "$OUT" && fail "key differences printed at load"
+nl=$(grep -c "iter: *[0-9]*, lr:" "$LOG")
+[ "$nl" -ge 1 ] || fail "no training log lines"
+grep "iter: *[0-9]*, lr:" "$LOG" | grep -qiw "nan\|inf" && fail "non-finite loss in smoke train.log"
+[ -f "$CK" ] || fail "no smoke checkpoint $CK"
+line=$(grep "iter: *200 .*Average PSNR" "$LOG" | tail -1)
+[ -n "$line" ] || fail "no validation average at iter 200"
+p=$(echo "$line" | sed -E 's/.*Average PSNR: ([0-9.]+) dB.*/\1/')
+awk -v p="$p" -v m="$MIN" 'BEGIN { exit !(p >= m) }' || fail "smoke val PSNR $p dB below $MIN dB"
+echo "smoke: $line"
+echo "step-0 diagnostic (0 updates): visown / cr_pairin_500k"
+grep "Average PSNR" /home/vherfeld/storage/vherfeld/KAIR_experiments_smoke/stvsr_pairin_visown_step0val/train.log \
+  /home/vherfeld/storage/vherfeld/KAIR_experiments_smoke/stvsr_pairin_shared_step0val/train.log
+echo "GATE PASSED (smoke val $p dB >= $MIN dB, losses finite)"
+exec $J/train.job "$OPT"

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Diagnostic: KAIR validation with ZERO optimizer updates (total_iter=1: the loop breaks at step 1 before training,
+# then saves and validates). Run 1 = converted visown init; run 2 = original cr_pairin_500k (protocol check vs 27.78).
+set -u
+source /home/vherfeld/storage/vherfeld/jobs/visown_ft/env.sh
+O=/home/vherfeld/storage/vherfeld/jobs/visown_ft
+python3 main_train_elvsr.py --opt $O/diag_visown_step0val.json
+python3 main_train_elvsr.py --opt $O/diag_pairin500k_step0val.json
