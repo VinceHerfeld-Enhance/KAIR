@@ -1,0 +1,70 @@
+#!/bin/bash
+# Full visown fine-tune (user decisions 2026-12-09): any vercors18 node, hang watchdog, one self-resubmission.
+# Lives in $HOME (not on /srv/storage) so it can still start and report when a node cannot reach the storage.
+# 1. Storage check: ls of the KAIR config dir and the run root; on failure print STORAGE FAIL <host>.
+# 2. Gate on the existing smoke 3193574 (gated_v2 rules: traceback, init not loaded / key differences, non-finite
+#    loss, missing 200_G.pth or val line, smoke val < 17.78 dB). No closeness test.
+# 3. Converted-init marker + md5 check, then KAIR under watch_run.sh: no new progress line in train.log for 60 min
+#    after "Number of train images" => kill, WATCHDOG HANG <host>, exit 124.
+# 4. On STORAGE FAIL or WATCHDOG HANG, and only on attempt 0: resubmit itself once (attempt 1) excluding this host,
+#    via ssh to the frontend (compute nodes have no oarsub; probe job 3195572). KAIR resumes from the run's own
+#    latest checkpoint, if any.
+# Usage: full_v3.job <full option json> <attempt 0|1>
+set -u
+OPT=$1
+ATTEMPT=${2:-0}
+H=$(hostname)
+HJ=/home/vherfeld/jobs_visown
+J=/home/vherfeld/storage/vherfeld/jobs/visown_ft
+KW=/srv/storage/thoth1@storage4.grenoble.grid5000.fr/vherfeld/worktrees/KAIR_visown_ft
+LOG=/home/vherfeld/storage/vherfeld/KAIR_experiments/stvsr_pairin_visown_ft/train.log
+echo "full_v3 attempt $ATTEMPT on $H, $(date)"
+
+resubmit() {
+  if [ "$ATTEMPT" != 0 ]; then
+    echo "attempt $ATTEMPT already a resubmission: not resubmitting again"
+    return
+  fi
+  P="cluster='vercors18' AND host <> '$H'"
+  echo "resubmitting once, excluding $H"
+  ssh -o BatchMode=yes -o ConnectTimeout=20 fgrenoble "cd $HJ && oarsub -q p1 --project thoth -n visown_ft_100k_r1 -l gpu=1,walltime=72:00:00 -p \"$P\" -O $HJ/ft.%jobid%.out -E $HJ/ft.%jobid%.err '$HJ/full_v3.job $OPT 1'" 2>&1 | grep -E "OAR_JOB_ID|rror"
+}
+
+if ! ls "$KW/options/stvsr" >/dev/null || ! ls /home/vherfeld/storage/vherfeld/KAIR_experiments >/dev/null; then
+  echo "STORAGE FAIL $H: cannot list the KAIR config dir or the run root"
+  resubmit
+  exit 3
+fi
+
+# ---- gate on the existing smoke (unchanged rules of gated_v2.job) ----
+SMOKE=3193574
+OUT=$J/smoke.$SMOKE.out
+ERR=$J/smoke.$SMOKE.err
+T=/home/vherfeld/storage/vherfeld/KAIR_experiments_smoke/stvsr_pairin_visown_ft_smoke
+SLOG=$T/train.log
+fail() { echo "GATE FAILED: $1"; exit 1; }
+[ -f "$OUT" ] || fail "no smoke log $OUT"
+[ -f "$SLOG" ] || fail "no smoke train.log $SLOG"
+grep -q "Traceback" "$OUT" "$ERR" && fail "traceback in smoke log"
+grep -q "Loading model for G \[/home/vherfeld/storage/vherfeld/checkpoints/visown_ft_init/cr_pairin_500k_visown_init_G.pth\]" "$OUT" || fail "converted init not loaded"
+grep -q "Current net - loaded net" "$OUT" && fail "key differences printed at load"
+[ "$(grep -c "iter: *[0-9]*, lr:" "$SLOG")" -ge 1 ] || fail "no training log lines"
+grep "iter: *[0-9]*, lr:" "$SLOG" | grep -qiw "nan\|inf" && fail "non-finite loss in smoke train.log"
+[ -f "$T/models/200_G.pth" ] || fail "no smoke checkpoint"
+line=$(grep "iter: *200 .*Average PSNR" "$SLOG" | tail -1)
+[ -n "$line" ] || fail "no validation average at iter 200"
+p=$(echo "$line" | sed -E 's/.*Average PSNR: ([0-9.]+) dB.*/\1/')
+awk -v p="$p" 'BEGIN { exit !(p >= 17.78) }' || fail "smoke val PSNR $p dB below 17.78 dB"
+echo "GATE PASSED (smoke val $p dB >= 17.78 dB, losses finite)"
+
+# ---- environment, converted-init check, watched training ----
+source $J/env.sh
+[ -f "$MARKER" ] || { echo "no conversion marker $MARKER"; exit 1; }
+read -r mpath mmd5 < "$MARKER"
+[ "$mpath" = "$INIT" ] && [ "$(md5sum < "$INIT" | cut -d' ' -f1)" = "$mmd5" ] || { echo "converted init changed"; exit 1; }
+echo "converted init OK: $INIT md5 $mmd5"
+$HJ/watch_run.sh "$LOG" 3600 -- python3 main_train_elvsr.py --opt "$OPT"
+rc=$?
+echo "training exited rc=$rc on $H, $(date)"
+[ "$rc" = 124 ] && resubmit
+exit $rc

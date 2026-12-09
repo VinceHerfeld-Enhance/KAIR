@@ -1,0 +1,24 @@
+#!/bin/bash
+# Informational step-0 validation (zero optimizer updates, total_iter=1) of the converted visown init and of the
+# original cr_pairin_500k, any vercors18 node, each run under the 60-min hang watchdog. No resubmission.
+set -u
+H=$(hostname)
+J=/home/vherfeld/storage/vherfeld/jobs/visown_ft
+KW=/srv/storage/thoth1@storage4.grenoble.grid5000.fr/vherfeld/worktrees/KAIR_visown_ft
+R=/home/vherfeld/storage/vherfeld/KAIR_experiments_smoke
+echo "diag_v3 on $H, $(date)"
+if ! ls "$KW/options/stvsr" >/dev/null || ! ls "$R" >/dev/null; then
+  echo "STORAGE FAIL $H"
+  exit 3
+fi
+source $J/env.sh
+rcs=0
+for pair in "diag_visown_step0val.json stvsr_pairin_visown_step0val" "diag_pairin500k_step0val.json stvsr_pairin_shared_step0val"; do
+  set -- $pair
+  /home/vherfeld/jobs_visown/watch_run.sh "$R/$2/train.log" 3600 -- python3 main_train_elvsr.py --opt "$J/$1"
+  rc=$?
+  echo "$1: rc=$rc"
+  grep "Average PSNR" "$R/$2/train.log" | tail -1
+  [ "$rc" = 0 ] || rcs=$rc
+done
+exit $rcs
