@@ -158,7 +158,12 @@
     "merge_landing": true,
     "merge_conf": "dualsoftmax",
     "merge_refine_match": true,
-    "merge_ds_radius": 5
+    "merge_ds_radius": 5,
+    "merge_conf_trainable": true,
+    "merge_match_head": "conv",
+    "merge_match_features": "shallow",
+    "merge_ds_temperature": 0.01,
+    "merge_refine_sigma": 1.5
   },
   "train": {
     "teacher_flow_p0": 0.0,
@@ -200,7 +205,7 @@
     "G_scheduler_eta_min": 1e-07,
     "G_regularizer_orthstep": null,
     "G_regularizer_clipstep": null,
-    "G_param_strict": true,
+    "G_param_strict": false,
     "E_param_strict": true,
     "checkpoint_test": 5000,
     "checkpoint_save": 5000,

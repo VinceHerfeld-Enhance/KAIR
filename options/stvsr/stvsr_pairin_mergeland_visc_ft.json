@@ -159,7 +159,12 @@
     "merge_conf": "dualsoftmax",
     "merge_refine_match": true,
     "merge_ds_radius": 5,
-    "vis_pair_input": true
+    "vis_pair_input": true,
+    "merge_conf_trainable": true,
+    "merge_match_head": "conv",
+    "merge_match_features": "shallow",
+    "merge_ds_temperature": 0.01,
+    "merge_refine_sigma": 1.5
   },
   "train": {
     "teacher_flow_p0": 0.0,

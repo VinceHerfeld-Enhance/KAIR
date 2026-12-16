@@ -1,0 +1,116 @@
+#!/bin/bash
+# Merged-landing fine-tune of cr_pairin_500k (visown_ft init), one arm per job. NOT SUBMITTED by the author: the main
+# session submits after review. Structure of /home/vherfeld/jobs_vbft/vbft.job (visown data, no blur val set).
+#   A = stvsr_pairin_mergeland_ft          (merge, dual-softmax refine r5, trainable matcher: shallow feats + conv head)
+#   B = stvsr_pairin_mergeland_refflow_ft  (A + refine_flow_to_traj)
+#   C = stvsr_pairin_mergeland_visc_ft     (A + vis_pair_input)
+# 0. Storage check, environment print (commits, dirty state, module paths asserted), init md5, LR schedule print.
+# 1. Step-0 validation (total_iter=1) of the init with the arm's network (informational; merge stats printed).
+# 2. Smoke (200 updates, checkpoint + one validation) under the watchdog, gate ONLY on a broken run: traceback, init
+#    not loaded, key differences other than EXACTLY the arm's new keys, non-finite loss, missing 200_G.pth, missing
+#    val line, val PSNR < 17.78 dB. No closeness test. No gate on the merge statistics (printed only).
+# 3. Full 100k under the watchdog (KAIR resumes from the run's own latest checkpoint, if any).
+# 4. STORAGE FAIL or WATCHDOG HANG at attempt 0: resubmit once (attempt 1) on another vercors18 host.
+# Submit (from /home/vherfeld/jobs_mergeland on the frontend), e.g. arm A:
+#   oarsub -q p1 --project thoth -n mlft_A -l gpu=1,walltime=72:00:00 -p "cluster='vercors18'" \
+#     -O /home/vherfeld/jobs_mergeland/mlft_A.%jobid%.out -E /home/vherfeld/jobs_mergeland/mlft_A.%jobid%.err \
+#     '/home/vherfeld/jobs_mergeland/mlft.job A 0'
+# Usage: mlft.job <A|B|C> <attempt 0|1>
+set -u
+ARM=${1:?arm A|B|C}
+ATTEMPT=${2:-0}
+H=$(hostname)
+HJ=/home/vherfeld/jobs_mergeland
+case "$ARM" in
+  A) NAME=stvsr_pairin_mergeland_ft ;;
+  B) NAME=stvsr_pairin_mergeland_refflow_ft ;;
+  C) NAME=stvsr_pairin_mergeland_visc_ft ;;
+  *) echo "unknown arm $ARM"; exit 2 ;;
+esac
+# New state_dict keys of the arm (absent from the init, loaded with G_param_strict=false): the matcher head, plus
+# for arm C the zero-init vis_pair weight. The gate requires the printed key difference to be EXACTLY this set.
+EXPECTED="merge_match_head.blocks.0.0.bias merge_match_head.blocks.0.0.weight merge_match_head.blocks.0.2.bias merge_match_head.blocks.0.2.weight merge_match_head.blocks.1.0.bias merge_match_head.blocks.1.0.weight merge_match_head.blocks.1.2.bias merge_match_head.blocks.1.2.weight merge_match_head.proj.bias merge_match_head.proj.weight"
+[ "$ARM" = C ] && EXPECTED="bspline_flow.to_params_vis_pair $EXPECTED"
+KW=/srv/storage/thoth1@storage4.grenoble.grid5000.fr/vherfeld/worktrees/KAIR_mergeland
+SOPT=$KW/options/stvsr/${NAME}_smoke.json
+FOPT=$KW/options/stvsr/${NAME}.json
+ZOPT=$KW/options/stvsr/${NAME}_step0val.json
+RS=/home/vherfeld/storage/vherfeld/KAIR_experiments_smoke
+ST=$RS/${NAME}_smoke
+SZ=$RS/${NAME}_step0val
+FT=/home/vherfeld/storage/vherfeld/KAIR_experiments/${NAME}
+MIN=17.78
+echo "mlft arm $ARM ($NAME) attempt $ATTEMPT on $H, $(date)"
+
+resubmit() {
+  if [ "$ATTEMPT" != 0 ]; then
+    echo "attempt $ATTEMPT already a resubmission: not resubmitting again"
+    return
+  fi
+  P="cluster='vercors18' AND host <> '$H'"
+  echo "resubmitting once, excluding $H"
+  ssh -o BatchMode=yes -o ConnectTimeout=20 fgrenoble "cd $HJ && oarsub -q p1 --project thoth -n mlft_${ARM}_r1 -l gpu=1,walltime=72:00:00 -p \"$P\" -O $HJ/mlft_${ARM}.%jobid%.out -E $HJ/mlft_${ARM}.%jobid%.err '$HJ/mlft.job $ARM 1'" 2>&1 | grep -E "OAR_JOB_ID|rror"
+}
+
+if ! ls "$KW/options/stvsr" >/dev/null || ! ls /home/vherfeld/storage/vherfeld/KAIR_experiments >/dev/null || ! ls "$RS" >/dev/null; then
+  echo "STORAGE FAIL $H: cannot list the KAIR config dir or the run roots"
+  resubmit
+  exit 3
+fi
+for f in "$SOPT" "$FOPT" "$ZOPT"; do [ -f "$f" ] || { echo "missing option file $f"; exit 1; }; done
+
+source $HJ/env.sh
+[ -f "$MARKER" ] || { echo "no conversion marker $MARKER"; exit 1; }
+read -r mpath mmd5 < "$MARKER"
+[ "$mpath" = "$INIT" ] && [ "$(md5sum < "$INIT" | cut -d' ' -f1)" = "$mmd5" ] || { echo "converted init changed"; exit 1; }
+echo "converted init OK: $INIT md5 $mmd5"
+echo "---- LR schedule, full options"; python3 $HJ/lrcheck.py "$FOPT"
+echo "---- LR schedule, smoke options"; python3 $HJ/lrcheck.py "$SOPT"
+echo "---- netG merge keys of the full options"
+python3 -c "import json; d = json.load(open('$FOPT')); print({k: v for k, v in d['netG'].items() if k.startswith(('merge', 'refine_flow', 'vis_pair'))}); print('G_param_strict', d['train']['G_param_strict'])"
+
+# Key-difference check on a KAIR stdout log: the "Current net - loaded net" list must equal EXPECTED, the
+# "Loaded net - current net" list must be empty, and no size mismatch.
+keycheck() {
+  grep -q "Size different" "$1" && { echo "size mismatch printed"; return 1; }
+  got=$(awk '/^Current net - loaded net:/{f=1; next} /^Loaded net - current net:/{f=2; next} /^  /{ if (f==1) print $1; else if (f==2) print "UNEXPECTED_" $1; next } {f=0}' "$1" | sort -u | tr '\n' ' ' | sed 's/ $//')
+  want=$(echo $EXPECTED | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ $//')
+  echo "key differences printed: [$got]"
+  [ "$got" = "$want" ]
+}
+
+fail() { echo "GATE FAILED: $1"; exit 1; }
+if [ -f "$ST/smoke.PASSED" ]; then
+  echo "smoke already passed: $(cat $ST/smoke.PASSED)"
+else
+  if [ ! -f "$SZ/models/1_G.pth" ]; then
+    $HJ/watch_run.sh "$SZ/train.log" 3600 -- python3 main_train_elvsr.py --opt "$ZOPT" > "$HJ/step0_${ARM}.${OAR_JOB_ID:-x}.log" 2>&1
+    echo "step-0 validation exited rc=$?"
+  fi
+  echo "step-0 validation lines:"; grep -E "Average PSNR|merge matcher" "$SZ/train.log" | tail -n 4
+  SL=$HJ/smoke_${ARM}.${OAR_JOB_ID:-x}.log
+  $HJ/watch_run.sh "$ST/train.log" 3600 -- python3 main_train_elvsr.py --opt "$SOPT" > "$SL" 2>&1
+  rc=$?
+  echo "smoke exited rc=$rc, $(date)"
+  if [ "$rc" = 124 ]; then grep WATCHDOG "$SL"; resubmit; exit 124; fi
+  grep -q "Traceback" "$SL" && { grep -A30 Traceback "$SL" | tail -30; fail "traceback in smoke log"; }
+  [ "$rc" = 0 ] || fail "smoke exit code $rc"
+  grep -q "Loading model for G \[$INIT\]" "$SL" || fail "init not loaded"
+  keycheck "$SL" || fail "key differences at load are not exactly the arm's new keys"
+  [ "$(grep -c "iter: *[0-9]*, lr:" "$ST/train.log")" -ge 1 ] || fail "no training log lines"
+  grep "iter: *[0-9]*, lr:" "$ST/train.log" | grep -qiw "nan\|inf" && fail "non-finite loss in smoke train.log"
+  [ -f "$ST/models/200_G.pth" ] || fail "no smoke checkpoint"
+  line=$(grep "iter: *200 Average PSNR" "$ST/train.log" | tail -1)
+  [ -n "$line" ] || fail "no validation average at iter 200"
+  p=$(echo "$line" | sed -E 's/.*Average PSNR: ([0-9.]+) dB.*/\1/')
+  awk -v p="$p" -v m="$MIN" 'BEGIN { exit !(p >= m) }' || fail "smoke val PSNR $p dB below $MIN dB"
+  echo "smoke log lines (merge_c_mean / merge_c_gt05 / merge_T / merge_sigma are in the iter lines; not gated):"
+  grep -E "iter: *[0-9]*, lr:|Average PSNR|merge matcher|it/h" "$ST/train.log" | tail -n 12
+  echo "GATE PASSED (smoke val $p dB >= $MIN dB, losses finite, key differences exactly the new keys) $(date)" | tee "$ST/smoke.PASSED"
+fi
+
+$HJ/watch_run.sh "$FT/train.log" 3600 -- python3 main_train_elvsr.py --opt "$FOPT"
+rc=$?
+echo "training exited rc=$rc on $H, $(date)"
+if [ "$rc" = 124 ]; then resubmit; exit 124; fi
+exit $rc

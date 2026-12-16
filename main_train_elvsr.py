@@ -549,6 +549,7 @@ def main(json_path="/home/vherfeld/Research/KAIR/options/elvsr/feature_v1.json")
             if current_step % opt["train"]["checkpoint_print"] == 0 and is_main:
                 model.log_psnr()
                 logs = model.current_log()
+                logs.update(_merge_stats(model))  # merge matcher c (merge_conf_trainable runs); {} otherwise
                 message = "<epoch:{:3d}, iter:{:8,d}, lr:{:.3e}> ".format(
                     epoch, current_step, model.current_learning_rate()
                 )
@@ -696,6 +697,14 @@ def main(json_path="/home/vherfeld/Research/KAIR/options/elvsr/feature_v1.json")
     sys.exit()
 
 
+def _merge_stats(model, reset=True):
+    """STVSRNet's merged-landing matcher statistics since the last call (mean refined-match confidence c, fraction
+    c > 0.5, current T / sigma), or {} for a network without a dual-softmax matcher. Rank-local, not reduced."""
+    net = model.get_bare_model(model.netG)
+    fn = getattr(net, "merge_stats", None)
+    return fn(reset=reset) if fn is not None else {}
+
+
 def _run_validation(model, test_loader, test_key, opt, logger, epoch, current_step, tsf, saved_fixed):
     """Run validation loop on one test set, compute metrics, log to wandb. Returns updated saved_fixed.
 
@@ -711,6 +720,7 @@ def _run_validation(model, test_loader, test_key, opt, logger, epoch, current_st
     # numpy SSIM over full HR frames, run twice per frame (RGB + Y), was the bulk of
     # validation cost -- and validation is rank-0-only with no barrier, so its whole
     # wall clock serialises into training (the other ranks block at the next allreduce).
+    _merge_stats(model)  # drop the training accumulation so the validation line covers validation only
     test_results = OrderedDict()
     test_results["psnr"] = []
     test_results["psnr_y"] = []
@@ -838,6 +848,15 @@ def _run_validation(model, test_loader, test_key, opt, logger, epoch, current_st
             },
             step=current_step,
         )
+    val_merge = _merge_stats(model)
+    if val_merge:
+        logger.info(
+            "<epoch:{:3d}, iter:{:8,d} {}merge matcher (val): {}".format(
+                epoch, current_step, f"[{set_name}] " if set_name else "",
+                " ".join(f"{k}: {v:.4f}" for k, v in val_merge.items()),
+            )
+        )
+        wandb.log({f"{log_prefix}{k}": v for k, v in val_merge.items()}, step=current_step)
 
     return saved_fixed
 
