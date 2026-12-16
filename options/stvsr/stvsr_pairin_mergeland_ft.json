@@ -156,7 +156,9 @@
     "init_gain": 1.0,
     "bspline_pair_input": true,
     "merge_landing": true,
-    "merge_conf": "fb"
+    "merge_conf": "dualsoftmax",
+    "merge_refine_match": true,
+    "merge_ds_radius": 5
   },
   "train": {
     "teacher_flow_p0": 0.0,

@@ -411,7 +411,8 @@ def define_G(opt):
             # Merged landing (VSR branch merged-landing, parameter-free, off by default). Passed only when present,
             # so configs without them still build against VSR checkouts that predate the options.
             **{k: opt_net[k] for k in ("merge_landing", "merge_conf", "merge_fb_sigma", "merge_ds_radius",
-                                       "merge_ds_temperature", "merge_refine_match") if k in opt_net},
+                                       "merge_ds_temperature", "merge_refine_match", "merge_refine_conf",
+                                       "merge_refine_sigma") if k in opt_net},
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
