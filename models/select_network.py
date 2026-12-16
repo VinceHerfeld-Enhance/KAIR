@@ -408,6 +408,10 @@ def define_G(opt):
                if "bspline_pair_input" in opt_net else {}),
             **({"bspline_signed_time": opt_net["bspline_signed_time"]}
                if "bspline_signed_time" in opt_net else {}),
+            # Merged landing (VSR branch merged-landing, parameter-free, off by default). Passed only when present,
+            # so configs without them still build against VSR checkouts that predate the options.
+            **{k: opt_net[k] for k in ("merge_landing", "merge_conf", "merge_fb_sigma", "merge_ds_radius",
+                                       "merge_ds_temperature", "merge_refine_match") if k in opt_net},
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
