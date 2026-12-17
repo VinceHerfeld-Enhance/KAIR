@@ -1,7 +1,8 @@
 #!/bin/bash
 # Merged-landing fine-tune of cr_pairin_500k (visown_ft init), one arm per job. NOT SUBMITTED by the author: the main
 # session submits after review. Structure of /home/vherfeld/jobs_vbft/vbft.job (visown data, no blur val set).
-#   A = stvsr_pairin_mergeland_ft          (merge, dual-softmax refine r5, trainable matcher: shallow feats + conv head)
+#   A = stvsr_pairin_mergeland_ft          (merge, dual-softmax refine r5, trainable matcher: shallow feats + conv head,
+#                                           z-scored scores T 0.1, learned confidence c = sigmoid(MLP), 0.5 at init)
 #   B = stvsr_pairin_mergeland_refflow_ft  (A + refine_flow_to_traj)
 #   C = stvsr_pairin_mergeland_visc_ft     (A + vis_pair_input)
 # 0. Storage check, environment print (commits, dirty state, module paths asserted), init md5, LR schedule print.
@@ -28,8 +29,8 @@ case "$ARM" in
   *) echo "unknown arm $ARM"; exit 2 ;;
 esac
 # New state_dict keys of the arm (absent from the init, loaded with G_param_strict=false): the matcher head, plus
-# for arm C the zero-init vis_pair weight. The gate requires the printed key difference to be EXACTLY this set.
-EXPECTED="merge_match_head.blocks.0.0.bias merge_match_head.blocks.0.0.weight merge_match_head.blocks.0.2.bias merge_match_head.blocks.0.2.weight merge_match_head.blocks.1.0.bias merge_match_head.blocks.1.0.weight merge_match_head.blocks.1.2.bias merge_match_head.blocks.1.2.weight merge_match_head.proj.bias merge_match_head.proj.weight"
+# for arm C the zero-init vis_pair weight; merge_conf_mlp.* = the learned confidence. The gate requires the printed key difference to be EXACTLY this set.
+EXPECTED="merge_match_head.blocks.0.0.bias merge_match_head.blocks.0.0.weight merge_match_head.blocks.0.2.bias merge_match_head.blocks.0.2.weight merge_match_head.blocks.1.0.bias merge_match_head.blocks.1.0.weight merge_match_head.blocks.1.2.bias merge_match_head.blocks.1.2.weight merge_match_head.proj.bias merge_match_head.proj.weight merge_conf_mlp.0.bias merge_conf_mlp.0.weight merge_conf_mlp.2.bias merge_conf_mlp.2.weight"
 [ "$ARM" = C ] && EXPECTED="bspline_flow.to_params_vis_pair $EXPECTED"
 KW=/srv/storage/thoth1@storage4.grenoble.grid5000.fr/vherfeld/worktrees/KAIR_mergeland
 SOPT=$KW/options/stvsr/${NAME}_smoke.json

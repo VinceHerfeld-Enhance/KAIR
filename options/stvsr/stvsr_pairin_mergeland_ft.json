@@ -162,8 +162,10 @@
     "merge_conf_trainable": true,
     "merge_match_head": "conv",
     "merge_match_features": "shallow",
-    "merge_ds_temperature": 0.01,
-    "merge_refine_sigma": 1.5
+    "merge_ds_temperature": 0.1,
+    "merge_refine_sigma": 1.5,
+    "merge_score_norm": "zscore",
+    "merge_conf_mode": "learned"
   },
   "train": {
     "teacher_flow_p0": 0.0,
