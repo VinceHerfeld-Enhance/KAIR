@@ -168,7 +168,6 @@
     "merge_score_norm": "zscore",
     "merge_conf_mode": "learned",
     "merge_symmetric": true,
-    "merge_mutual_sigma": 0.5,
     "merge_match_xattn": 1
   },
   "train": {
