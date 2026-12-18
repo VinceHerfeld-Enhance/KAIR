@@ -415,7 +415,8 @@ def define_G(opt):
                                        "merge_refine_sigma", "refine_flow_to_traj", "vis_pair_input",
                                        "merge_conf_trainable", "merge_learn_temp", "merge_match_features",
                                        "merge_match_head", "merge_score_norm", "merge_conf_mode", "merge_symmetric",
-                                       "merge_mutual_sigma") if k in opt_net},
+                                       "merge_mutual_sigma", "merge_match_xattn", "merge_match_xattn_width",
+                                       "merge_match_xattn_radius") if k in opt_net},
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
