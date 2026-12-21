@@ -419,7 +419,8 @@ def define_G(opt):
                                        "merge_match_xattn_radius", "src_upsample", "src_upsample_head",
                                        "src_upsample_spread_init", "route_candidates", "route_bestofk",
                                        "route_neigh_dist", "route_margin", "route_temp_start", "route_temp_end",
-                                       "route_gumbel", "route_softmin_gamma", "route_bestofk_weight",
+                                       "route_gumbel", "route_softmin_gamma", "route_bestofk_weight", "route_explore_frac",
+                                       "route_bestofk_checkpoint",
                                        "splat_groups") if k in opt_net},
         )
     elif net_type == "bfstvsr":

@@ -47,7 +47,7 @@
       "use_rot": true,
       "dataloader_shuffle": true,
       "dataloader_num_workers": 16,
-      "dataloader_batch_size": 3,
+      "dataloader_batch_size": 2,
       "phase": "train",
       "scale": 4,
       "n_channels": 3
@@ -156,7 +156,9 @@
     "init_gain": 1.0,
     "bspline_pair_input": true,
     "route_candidates": 3,
-    "splat_groups": 4
+    "splat_groups": 4,
+    "route_explore_frac": 0.2,
+    "route_bestofk_checkpoint": true
   },
   "train": {
     "teacher_flow_p0": 0.0,
@@ -248,5 +250,6 @@
     ]
   },
   "merge_bn": false,
-  "merge_bn_startpoint": -1
+  "merge_bn_startpoint": -1,
+  "_comment": "GSPLIT arm (user-approved run card 2026-12-21): visown_ft + route_candidates 3 + splat_groups 4 (the ONLY difference from ROUTE); merge off; L1 + best-of-K (route_bestofk, weight 1, gamma 0.01, renders gradient-checkpointed); forward Gumbel-max exploration for the first 20% of total_iter (route_explore_frac 0.2), margin 2; batch 2 (visown_ft used batch 3; 100k updates kept -> 2/3 of the samples); G_param_strict false (new keys)."
 }
