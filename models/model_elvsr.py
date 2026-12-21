@@ -223,6 +223,12 @@ class ModelELVSR(ModelPlain):
             self.log_dict["scale"] = self.scale_eff
             self.log_dict["scale_weight"] = scale_weight
 
+        # ---- Best-of-K over the routed candidates (STVSRNet route_candidates + route_bestofk) ----
+        bok = self._compute_route_bestofk_loss()
+        if bok is not None:
+            self.log_dict["route_bestofk_loss"] = self._detach_log_value(bok)
+            G_loss = G_loss + bok
+
         # ---- Auxiliary flow supervision for intermediate flow corrector ----
         flow_loss = self._compute_flow_supervision_loss()
         if flow_loss is not None:
@@ -497,6 +503,39 @@ class ModelELVSR(ModelPlain):
             if per_k:
                 out[gap_idx] = per_k
         return out
+
+    def _compute_route_bestofk_loss(self):
+        """route_bestofk_weight x mean over pixels of the soft-min over k of the per-pixel L1 (mean over RGB) between
+        the K all-on-candidate-k renders and the GT, on the GT frames that have renders (the sampled in-between
+        frames); soft-min = -gamma logsumexp(-L1 / gamma). Logs the hard winner fractions."""
+        net = self.get_bare_model(self.netG)
+        R = getattr(net, "_route_renders", None)
+        if R is None or self.gt_indices is None or getattr(net, "route_bestofk_weight", 0.0) <= 0:
+            return None
+        pos = {int(j): i for i, j in enumerate(net._route_render_index)}
+        B, Kgt = self.gt_indices.shape
+        sel_b, sel_r, sel_h = [], [], []
+        for b in range(B):
+            for k in range(Kgt):
+                j = int(self.gt_indices[b, k])
+                if j in pos:
+                    sel_b.append(b)
+                    sel_r.append(pos[j])
+                    sel_h.append(k)
+        if not sel_b:
+            return None
+        dev = R.device
+        sel_b, sel_r, sel_h = (torch.tensor(v, device=dev) for v in (sel_b, sel_r, sel_h))
+        Rs = R[sel_b, sel_r]  # [N, K, 3, H, W]
+        Hs = self.H[sel_b, sel_h][:, None]  # [N, 1, 3, H, W]
+        l1 = (Rs - Hs).abs().mean(2)  # [N, K, H, W]
+        gam = float(net.route_softmin_gamma)
+        loss = -gam * torch.logsumexp(-l1 / gam, dim=1)
+        with torch.no_grad():
+            win = l1.argmin(1)
+            for k in range(l1.shape[1]):
+                self.log_dict[f"route_bok_win_c{k + 1}"] = float((win == k).float().mean())
+        return float(net.route_bestofk_weight) * loss.mean()
 
     def _teacher_prob(self, current_step):
         """Linearly decay teacher-forcing probability from p0 to 0."""
@@ -940,6 +979,10 @@ class ModelELVSR(ModelPlain):
                 self.log_dict["teacher_forced"] = 0.0
             self.log_dict["teacher_prob"] = p
             self.log_dict["flow_loss_weight"] = self._current_flow_loss_weight
+
+        _net = self.get_bare_model(self.netG)
+        if hasattr(_net, "route_set_step"):
+            _net.route_set_step(current_step, int(self.opt_train.get("total_iter", 1)))
 
         super(ModelELVSR, self).optimize_parameters(current_step)
 

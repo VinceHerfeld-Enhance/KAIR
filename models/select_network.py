@@ -417,7 +417,10 @@ def define_G(opt):
                                        "merge_match_head", "merge_score_norm", "merge_conf_mode", "merge_symmetric",
                                        "merge_match_xattn", "merge_match_xattn_width",
                                        "merge_match_xattn_radius", "src_upsample", "src_upsample_head",
-                                       "src_upsample_spread_init") if k in opt_net},
+                                       "src_upsample_spread_init", "route_candidates", "route_bestofk",
+                                       "route_neigh_dist", "route_margin", "route_temp_start", "route_temp_end",
+                                       "route_gumbel", "route_softmin_gamma", "route_bestofk_weight",
+                                       "splat_groups") if k in opt_net},
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
