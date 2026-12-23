@@ -510,14 +510,21 @@ class ModelELVSR(ModelPlain):
         frames); soft-min = -gamma logsumexp(-L1 / gamma). Logs the hard winner fractions."""
         net = self.get_bare_model(self.netG)
         R = getattr(net, "_route_renders", None)
-        if R is None or self.gt_indices is None or getattr(net, "route_bestofk_weight", 0.0) <= 0:
+        if R is None or getattr(net, "route_bestofk_weight", 0.0) <= 0:
             return None
         pos = {int(j): i for i, j in enumerate(net._route_render_index)}
-        B, Kgt = self.gt_indices.shape
+        if self.gt_indices is not None:
+            gti = self.gt_indices
+        else:
+            # The trainer's sparse-GT path sets gt_indices = None because E is 1:1 with H (main_train_elvsr.py
+            # ~l.519-525): output frame j <-> H[:, j].
+            assert self.E.shape[1] == self.H.shape[1], (self.E.shape, self.H.shape)
+            gti = torch.arange(self.H.shape[1], device=self.H.device).expand(self.H.shape[0], -1)
+        B, Kgt = gti.shape
         sel_b, sel_r, sel_h = [], [], []
         for b in range(B):
             for k in range(Kgt):
-                j = int(self.gt_indices[b, k])
+                j = int(gti[b, k])
                 if j in pos:
                     sel_b.append(b)
                     sel_r.append(pos[j])
