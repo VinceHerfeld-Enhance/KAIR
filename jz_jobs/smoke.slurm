@@ -26,6 +26,7 @@ SC=$S/KAIR_experiments_smoke
 Z=$SC/${RUN}_step0val
 SM=$SC/${RUN}_smoke
 for d in "$Z" "$SM"; do [ -e "$d" ] && { echo "run dir $d exists: not fresh, refusing"; exit 1; }; done
+mkdir -p "$SC"  # the smoke root did not exist on JZ: job 625047 could not open its stdout files there
 if [ -f "$MARKER" ]; then echo "marker: $(cat $MARKER)"
 elif [ -f "$MARKER_TF32" ]; then echo "accepted-TF32 marker:"; cat "$MARKER_TF32"
 else echo "no conversion marker ($MARKER or $MARKER_TF32)"; exit 1; fi
