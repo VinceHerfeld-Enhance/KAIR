@@ -422,7 +422,7 @@ def define_G(opt):
                                        "route_gumbel", "route_softmin_gamma", "route_bestofk_weight", "route_explore_frac",
                                        "route_bestofk_checkpoint",
                                        "splat_groups", "mid_anchor", "mid_anchor_steps", "mid_anchor_width",
-                                       "mid_anchor_eps") if k in opt_net},
+                                       "mid_anchor_eps", "rvrt_flow_refine") if k in opt_net},
         )
     elif net_type == "bfstvsr":
         # BF-STVSR (CVPR 2025) trained from scratch inside KAIR. Built via the VSR
