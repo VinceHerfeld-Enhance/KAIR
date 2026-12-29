@@ -18,6 +18,9 @@ export PYTHONPATH=$VSRW/src:$RVW/src:$KW
 CKPT_CR=$S/checkpoints/cr_pairin_500k_500000_G.pth
 INIT=$S/checkpoints/cr_pairin_500k_visown_init_G.pth
 MARKER=$S/checkpoints/cr_pairin_500k_visown_init.PASSED
+# Written by hand on the coordinator's decision when the converter's only failing check was the TF32 crop bound
+# (job 624759: 1.050e-3 vs 1e-3; fp32 at the same-code floor). Never a copy of MARKER.
+MARKER_TF32=$S/checkpoints/cr_pairin_500k_visown_init.convert.ACCEPTED_TF32
 O=$KW/options/stvsr
 RUN=jz_armR_visown_75k
 show_code() {

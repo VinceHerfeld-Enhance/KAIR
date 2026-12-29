@@ -26,8 +26,12 @@ SC=$S/KAIR_experiments_smoke
 Z=$SC/${RUN}_step0val
 SM=$SC/${RUN}_smoke
 for d in "$Z" "$SM"; do [ -e "$d" ] && { echo "run dir $d exists: not fresh, refusing"; exit 1; }; done
-[ -f "$MARKER" ] || { echo "no conversion marker $MARKER"; exit 1; }
-echo "marker: $(cat $MARKER)"; md5sum $INIT
+if [ -f "$MARKER" ]; then echo "marker: $(cat $MARKER)"
+elif [ -f "$MARKER_TF32" ]; then echo "accepted-TF32 marker:"; cat "$MARKER_TF32"
+else echo "no conversion marker ($MARKER or $MARKER_TF32)"; exit 1; fi
+md5sum $INIT
+SUM=$S/rvrt_fr/visown_init_tensor_md5.json
+[ -f "$SUM" ] || python $KW/jz_jobs/ckpt_summary.py $INIT $SUM
 cd $KW
 python - "$O/stvsr_pairin_visown_ft.json" "$O/${RUN}.json" "$O/${RUN}_smoke.json" "$O/${RUN}_step0val.json" <<'PY'
 import json, sys
