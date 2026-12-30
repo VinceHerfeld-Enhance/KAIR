@@ -4,7 +4,8 @@
      unexpected key (step-0 val and smoke both load the init);
   3. no NaN / inf value in the smoke's iteration log lines;
   4. smoke val PSNR >= step-0 val PSNR - 10 dB;
-  5. fr_d_* (arm-R logs) present in the smoke's iteration lines; the 200_G.pth checkpoint exists.
+  5. fr_d_* (arm-R logs) present in the smoke's iteration lines; the 200_G.pth checkpoint exists (mid-run save);
+  6. the smoke has >= 2 validation lines (mid-run val ran) and its stdout shows no NCCL watchdog timeout.
 Also prints, for the report: lr / fr_d_* / fr_export_diff per print step, the step-time / peak-memory lines.
 Usage: python gate_smoke.py <step0 run dir> <step0 stdout> <smoke run dir> <smoke stdout> <expected refiner key count>
 Exit 0 = PASS."""
@@ -79,6 +80,11 @@ if iters and not all("fr_d_backward_1" in ln for ln in iters):
 for ln in slog.splitlines():
     if "wall:" in ln:
         print(ln.split("> ", 1)[-1] if "> " in ln else ln)
+if len(re.findall(r"Average PSNR", slog)) < 2:
+    fails.append("smoke: fewer than 2 validation lines (no mid-run validation)")
+for name, out in (("step0val", z_out), ("smoke", s_out)):
+    if "Watchdog caught collective operation timeout" in read(out):
+        fails.append(f"{name}: NCCL watchdog timeout in {out}")
 if not os.path.exists(os.path.join(s_dir, "models", "200_G.pth")):
     fails.append("smoke: models/200_G.pth missing")
 

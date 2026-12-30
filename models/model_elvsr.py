@@ -1094,6 +1094,12 @@ class ModelELVSR(ModelPlain):
 
     def _test_clip(self, lq):
         """test the clip as a whole or as patches."""
+        # Forwards go through the BARE network, not the DDP wrapper: validation runs on rank 0 only, and a DDP forward
+        # issues a buffer-broadcast collective (pre-forward buffer sync, broadcast_buffers=True) that the other ranks
+        # never join. Mid-run that broadcast happens to pair with the other ranks' next training-forward broadcast, but
+        # at the end of a run it pairs with their final barrier, and they die of an NCCL timeout (JZ job 625504).
+        # The bare network computes the same function (DDP only adds communication), so outputs are unchanged.
+        net = self.get_bare_model(self.netG)
 
         sf = self.opt["scale"]
         window_size = self.opt["val"].get("test_window_size", [6, 8, 8])
@@ -1123,7 +1129,7 @@ class ModelELVSR(ModelPlain):
                             out_patch = self.netE(in_patch).detach().cpu()
                     else:
                         with self._autocast_context():
-                            out_patch = self.netG(in_patch).detach().cpu()
+                            out_patch = net(in_patch).detach().cpu()
 
                     out_patch_mask = torch.ones_like(out_patch)
 
@@ -1166,7 +1172,7 @@ class ModelELVSR(ModelPlain):
                     output = self.netE(lq).detach().cpu()
             else:
                 with self._autocast_context():
-                    output = self.netG(lq).detach().cpu()
+                    output = net(lq).detach().cpu()
 
             output = output[:, :, :, : h_old * sf, : w_old * sf]
 

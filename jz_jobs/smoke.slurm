@@ -16,7 +16,7 @@
 #  0. code / import provenance, converted-init marker + md5, resolved-option diff vs stvsr_pairin_visown_ft, LR at
 #     0 / 37500 / 75000 from KAIR's scheduler (JZ basicsr), DDP sharding check (one epoch of sample indices).
 #  1. step-0 validation (jz_armR_visown_75k_step0val: total_iter 1, no update).
-#  2. smoke (jz_armR_visown_75k_smoke: 199 updates, save + full val at 200, print every 20).
+#  2. smoke (jz_armR_visown_75k_smoke: 299 updates, save + full val at 100 and 200 (mid-run) and 300, print 20).
 #  3. gates (gate_smoke.py): traceback/OOM, keys (missing = exactly the 16 encoder.flow_refiner.*), NaN/inf,
 #     smoke val >= step-0 val - 10 dB, fr_d_* logged, 200_G.pth saved.
 set -u

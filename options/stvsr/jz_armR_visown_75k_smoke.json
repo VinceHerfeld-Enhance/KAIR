@@ -187,7 +187,7 @@
     "fix_keys": [
       "optical_flow_model"
     ],
-    "total_iter": 200,
+    "total_iter": 300,
     "G_scheduler_type": "CosineAnnealingRestartLR",
     "G_scheduler_periods": [
       75000
@@ -200,8 +200,8 @@
     "G_regularizer_clipstep": null,
     "G_param_strict": false,
     "E_param_strict": true,
-    "checkpoint_test": 1000,
-    "checkpoint_save": 1000,
+    "checkpoint_test": 100,
+    "checkpoint_save": 100,
     "checkpoint_print": 20,
     "F_feature_layer": 34,
     "F_weights": 1.0,
@@ -249,5 +249,5 @@
   },
   "merge_bn": false,
   "merge_bn_startpoint": -1,
-  "_comment": "SMOKE of jz_armR_visown_75k: total_iter 200 (199 updates; save + full val at 200), print 20; else identical."
+  "_comment": "SMOKE of jz_armR_visown_75k: total_iter 300 (299 updates), save + full val at 100 and 200 (MID-RUN, rank-0-only, as every 5000 in the full run) and at the end (300), print 20; else identical."
 }

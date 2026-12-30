@@ -72,8 +72,9 @@ out = {"jz_armR_visown_75k": ron}
 s = copy.deepcopy(ron)
 s["task"] += "_smoke"
 s["path"]["root"] = J + "/KAIR_experiments_smoke"
-s["train"].update(total_iter=200, checkpoint_print=20, checkpoint_save=1000, checkpoint_test=1000)
-s["_comment"] = "SMOKE of jz_armR_visown_75k: total_iter 200 (199 updates; save + full val at 200), print 20; else identical."
+s["train"].update(total_iter=300, checkpoint_print=20, checkpoint_save=100, checkpoint_test=100)
+s["_comment"] = ("SMOKE of jz_armR_visown_75k: total_iter 300 (299 updates), save + full val at 100 and 200 (MID-RUN, "
+                 "rank-0-only, as every 5000 in the full run) and at the end (300), print 20; else identical.")
 out[s["task"]] = s
 z = copy.deepcopy(s)
 z["task"] = "jz_armR_visown_75k_step0val"
